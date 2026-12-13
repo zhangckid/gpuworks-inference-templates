@@ -1,0 +1,5 @@
+{
+  "title": "Qwen3-0.6B on NVIDIA Turing",
+  "license": "Apache-2.0",
+  "gpuworks": ["d3efd753b0f3333ed7fa11773d68b9bc037da81c"]
+}

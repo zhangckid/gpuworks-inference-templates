@@ -1,0 +1,44 @@
+name: Catalog
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: checks
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          persist-credentials: false
+      - id: source
+        run: |
+          revision=$(cat checks/UPSTREAM)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          repository: flitai-io/gpuworks
+          ref: ${{ steps.source.outputs.revision }}
+          path: gpuworks
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: gpuworks/go.mod
+          cache: false
+      - run: checks/tools/check.sh gpuworks candidate dist
+      - run: python3 checks/tools/test.py gpuworks
+      - uses: actions/upload-artifact@v5
+        with:
+          name: gpuworks-catalog
+          path: dist/
+          if-no-files-found: error

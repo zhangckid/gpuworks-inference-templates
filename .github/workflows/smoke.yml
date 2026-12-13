@@ -1,0 +1,32 @@
+name: Hardware smoke
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: Existing GPUWorks deployment ID on the approved site
+        required: true
+      model:
+        description: Model ID (org/repo)
+        required: true
+      spec:
+        description: Deployed spec name
+        required: true
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    environment: gpu-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 tools/smoke.py
+        env:
+          GPUWORKS_URL: ${{ vars.GPUWORKS_URL }}
+          GPUWORKS_TOKEN: ${{ secrets.GPUWORKS_TOKEN }}
+          DEPLOYMENT_ID: ${{ inputs.deployment }}
+          MODEL_ID: ${{ inputs.model }}
+          SPEC: ${{ inputs.spec }}
