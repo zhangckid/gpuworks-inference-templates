@@ -29,6 +29,19 @@ def check(error=""):
         row = json.loads((out / "index.json").read_text())[-1]
         if row["origin"] != "community" or not (out / row["path"]).is_file():
             raise SystemExit("Missing community archive")
+        archive = out / row["path"]
+        selected = out / "copy.tar.gz"
+        sync = [sys.executable, trusted / "tools/sync.py", out, "alice/qwen",
+                "--index-sha256", hashlib.sha256((out / "index.json").read_bytes()).hexdigest(),
+                "--output", selected]
+        subprocess.run(sync, check=True, timeout=15, stdout=subprocess.DEVNULL)
+        if selected.read_bytes() != archive.read_bytes():
+            raise SystemExit("downloaded archive mismatch")
+        selected.unlink()
+        archive.write_bytes(b"bad digest")
+        bad = subprocess.run(sync, timeout=15, stderr=subprocess.PIPE, text=True)
+        if not bad.returncode or selected.exists() or "archive SHA-256 mismatch" not in bad.stderr:
+            raise SystemExit("accepted damaged archive")
         shutil.rmtree(out)
         print("accepted:", row["path"])
 
@@ -56,8 +69,8 @@ with tempfile.TemporaryDirectory() as work:
         model.write_text(sample.replace(before, after))
         check(error)
     model.write_text(sample.replace(image, external))
-    rule = dict(model_id="qwen/qwen3-0.6b", image=external, publisher="engine",
-                platforms=["linux/amd64"], migrate_when="official runner available")
+    rule = dict(models=["qwen/qwen3-0.6b"], note="test fixture", image=external, publisher="engine",
+                platforms=["linux/amd64"], migrate_when="unknown")
     (root / "policy/images.json").write_text(json.dumps([rule]))
     check("image not approved")
     (checker / "policy/images.json").write_text(json.dumps([rule]))

@@ -33,7 +33,7 @@ models: 1
 specs: 1
 ```
 
-官方源码清单仅记录 schema，由原生 seed 工具补全时间和计数。开发快照使用其默认时间，勿据此推断发行日期。社区包使用完整清单。每份投稿包含一个可部署档位，可附带其引用的无档位组件模型，按实际数量填写 models。包内每个 model.yaml 直接写模型字段。旧的裸 YAML 入口仍用顶层 `models` 列表，无法单独传输附件。
+官方源码清单仅记录 schema，由原生 seed 工具补全时间和计数。本快照的时间来自最近修改内置目录的提交 a4a59458e4 的作者时间，统一为 UTC。社区包使用完整清单。每份投稿包含一个可部署档位，可附带其引用的无档位组件模型，按实际数量填写 models。包内每个 model.yaml 直接写模型字段。旧的裸 YAML 入口仍用顶层 `models` 列表，无法单独传输附件。
 
 | 层级 | 要点 |
 | --- | --- |
@@ -50,6 +50,6 @@ specs: 1
 
 `image` 与每个 `image_sources` 地址均需校验。优先选用 `gpuworks/gpuworks-runner:<tag>`，允许 Docker Hub、Quay、`swr.cn-southwest-2.myhuaweicloud.com` 的 gpuworks 命名空间。选与驱动、GPU 架构和引擎匹配的 tag 或 sha256 引用。离线部署前在联网区拉取并按目标平台流程导入，保留地址与摘要。
 
-`policy/images.json` 是例外数组。每条含 `model_id`、带完整 sha256 的精确 `image`、`publisher`（engine、vendor 或 model）、`platforms`（linux/amd64 或 linux/arm64 列表）和非空 `migrate_when`。当前没有通用第三方放行。既有官方目录的 115 次非标准引用仅在逐字节匹配固定快照时保留，统计包含备选引用，不代表 115 个模型。
+`policy/images.json` 是例外数组。每条含 `models`（模型 ID 数组）、带完整 sha256 的精确 `image`、`publisher`（engine、vendor 或 model）、`platforms`（linux/amd64 或 linux/arm64 列表）、`migrate_when`（迁回官方 runner 的版本条件，未知时写 unknown）和 `note`（例外理由、硬件、原 tag 和摘要解析日期）。字段按上游 ADR 0130 设计，版本条件和公网可用性由维护者复核。当前没有通用第三方放行。既有官方目录的 115 次非标准引用仅在逐字节匹配固定快照时保留，统计包含备选引用，不代表 115 个模型。
 
 `policy/verification.json` 是真机验证数组。每条含 `model_id`、`spec`、`hardware`、`evidence`（HTTPS 链接）和 `gpuworks`（完整基准 SHA）。

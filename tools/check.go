@@ -26,7 +26,8 @@ type submission struct {
 }
 
 type exception struct {
-	Model     string   `json:"model_id"`
+	Models    []string `json:"models"`
+	Note      string   `json:"note"`
 	Image     string   `json:"image"`
 	Publisher string   `json:"publisher"`
 	Platforms []string `json:"platforms"`
@@ -114,15 +115,18 @@ func loadPolicy(root string) map[ref]bool {
 	metadata(filepath.Join(root, "policy/images.json"), &entries)
 	allowed := make(map[ref]bool)
 	for _, item := range entries {
-		key := ref{item.Model, item.Image}
-		must(catalog.ValidateModelID(item.Model))
-		require(!allowed[key] && pinned.MatchString(item.Image) && len(item.Platforms) > 0 &&
+		require(len(item.Models) > 0 && pinned.MatchString(item.Image) && len(item.Platforms) > 0 &&
 			slices.Contains([]string{"engine", "vendor", "model"}, item.Publisher) &&
-			strings.TrimSpace(item.Migrate) != "", "invalid or duplicate image exception: %v", key)
+			strings.TrimSpace(item.Note) != "" && strings.TrimSpace(item.Migrate) != "", "invalid image exception: %s", item.Image)
+		for _, model := range item.Models {
+			must(catalog.ValidateModelID(model))
+			key := ref{model, item.Image}
+			require(!allowed[key], "duplicate image exception: %v", key)
+			allowed[key] = true
+		}
 		for _, platform := range item.Platforms {
 			require(platform == "linux/amd64" || platform == "linux/arm64", "invalid platform %q", platform)
 		}
-		allowed[key] = true
 	}
 	return allowed
 }
@@ -233,18 +237,23 @@ func main() {
 	plainFiles(filepath.Join(root, "policy"))
 	plainFiles(filepath.Join(root, "examples"))
 	require(bytes.Equal(read(filepath.Join(root, "UPSTREAM")), read(filepath.Join(trusted, "UPSTREAM"))), "UPSTREAM changed: update trusted policy separately via maintainer review")
+	require(bytes.Equal(read(filepath.Join(root, "policy/seed-published-at")), read(filepath.Join(trusted, "policy/seed-published-at"))), "seed timestamp differs from pinned upstream")
 	checkMirror(filepath.Join(upstream, "internal/server/inferencecatalog/seed/catalog"), filepath.Join(root, "official"))
 	source, _, err := seed.Package()
 	must(err)
 	pkg, err := catalog.LoadPackage(source)
 	must(err)
+	require(pkg.Manifest.PublishedAt == strings.TrimSpace(string(read(filepath.Join(trusted, "policy/seed-published-at")))), "wrong seed manifest timestamp")
 	checkOfficial(trusted, revision, pkg)
 	allowed := loadPolicy(trusted)
 	proposed := allowed
 	if root != trusted {
 		// Validate proposed changes without using them to authorize this PR.
 		proposed = loadPolicy(root)
-		checkOfficial(root, revision, pkg)
+		if !bytes.Equal(read(filepath.Join(root, "policy/verification.json")), read(filepath.Join(trusted, "policy/verification.json"))) {
+			fmt.Println("proposed hardware records, pending review")
+			checkOfficial(root, revision, pkg)
+		}
 	}
 	// A PR cannot grant itself an exception or silently break existing imports.
 	for k := range allowed {
@@ -253,6 +262,7 @@ func main() {
 		}
 	}
 	must(os.Mkdir(out, 0755))
+	must(os.WriteFile(filepath.Join(out, "verification.json"), read(filepath.Join(trusted, "policy/verification.json")), 0644))
 	index := []archive{writeArchive(out, archive{Path: "official.gpuworks-catalog.tar.gz", Origin: "official", Versions: []string{revision}}, source)}
 	checkEntry(filepath.Join(root, "examples/qwen3-06b"), out, "examples/qwen3-06b.gpuworks-catalog.tar.gz", revision, allowed)
 	community := filepath.Join(root, "community")

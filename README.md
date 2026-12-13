@@ -26,13 +26,26 @@ tools/check.sh ../gpuworks-source . dist
 python3 tools/test.py ../gpuworks-source
 ```
 
-`dist/index.json` 列出官方整包和已合入社区包的相对路径、来源、兼容声明和归档 SHA-256。校验器逐文件对照官方快照，再用 GPUWorks 的解析器校验、打包、读回。全部成功后才输出目录。可从 Actions 下载产物，发布由维护者操作。未配置自动上传或自动安装。
+`dist/index.json` 列出官方整包和已合入社区包的相对路径、来源、兼容声明和归档 SHA-256。校验器逐文件对照官方快照，再用 GPUWorks 的解析器校验、打包、读回。全部成功后才输出目录。实测记录随包写入 `dist/verification.json`。可从 Actions 下载产物，发布由维护者操作。未配置自动上传或自动安装。
 
 当前格式为 **schema 3**，解析基准见 `UPSTREAM`。支持 schema 3 的当前读取器可以读取既有 1、2、3 包。旧平台若仅支持 1 或 2，应继续使用对应版本的快照。不可只改清单版本来降级。社区投稿的 `gpuworks` 声明列出贡献者验证的版本，CI 自动验证固定基准版本的可解析性。平台版本、目录格式和硬件实测分别记录。
 
 ## 维护
 
 - 投稿流程和人工审查清单见 `CONTRIBUTING.md`。包结构、镜像和附件约束见 `docs/format.md`。
-- 官方目录保留历史镜像，包含内网地址。公开发布前须核对分发授权和公网可用性。静态门禁不联网拉取镜像。
-- 更新官方快照时，从维护者确认过的 GPUWorks commit 取 `internal/server/inferencecatalog/seed/catalog` 完整替换 `official/`，同步更新 `UPSTREAM`、示例兼容声明和验证证据，重跑上面的命令。保留历史版本的 Git tag 和离线包。变更解析器的提交由维护者在独立分支核对并使用受信的基准，常规投稿 PR 不能更换解析器。
+- 官方目录保留历史镜像，包含内网地址。公开发布前须核对分发授权和公网可用性。其中 4 处主镜像使用 reg.docker.alibaba-inc.com，涉及 DeepSeek V4 Flash 0731、V4 Pro 0813、V4.1 Flash 和 Qwen3.8 Flash Next。静态门禁不联网拉取镜像。
+- 更新官方快照时，从维护者确认过的 GPUWorks commit 取 `internal/server/inferencecatalog/seed/catalog` 完整替换 `official/`，同步更新 `UPSTREAM`、`policy/seed-published-at`（最后修改内置目录的提交的 UTC 作者时间）、示例兼容声明和验证证据，重跑上面的命令。保留历史版本的 Git tag 和离线包。变更解析器的提交由维护者在独立分支核对并使用受信的基准，常规投稿 PR 不能更换解析器。
 - 建议保护 main，要求 Catalog / validate 及维护者审核，禁止投稿者自行批准。为工作流、工具、策略、官方目录和 `UPSTREAM` 指定实际项目负责人。配置 GPU 冒烟环境时限制为 main 并启用审批。
+
+## 从目录同步到站点
+
+维护者可将工作流产物解压到静态 HTTPS 目录，保留原有层级，通过可信渠道公布 `index.json` 的 SHA-256。也可把整个目录带进离线区。使用 Python 3.9 以上版本。以下以复制到本地的 dist 目录为例，请将 alice/qwen 换成索引中实际存在的作者和方案。
+
+```bash
+python3 tools/sync.py dist
+python3 tools/sync.py dist alice/qwen --output selected.gpuworks-catalog.tar.gz
+python3 tools/sync.py dist alice/qwen --index-sha256 "$REVIEWED_SHA256" --site "$GPUWORKS_URL"
+python3 tools/sync.py dist alice/qwen --index-sha256 "$REVIEWED_SHA256" --site "$GPUWORKS_URL" --install
+```
+
+第一条列出来源、版本及摘要，第二条校验并下载到新文件。后两条需要通过环境变量 `GPUWORKS_TOKEN` 提供目标站点令牌，`GPUWORKS_URL` 取站点的 HTTPS 源地址。先在站点评估，只有显式使用 `--install` 才导入用户模板。同名冲突停止，覆盖需回到平台核对。摘要需来自审核通过的版本，避免只信任下载站点自身给出的值。命令不改动官方发布渠道、不自动部署。首次提交前正式索引只有官方快照，试用请直接选择前述示例包。
