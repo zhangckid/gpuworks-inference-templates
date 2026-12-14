@@ -2,6 +2,8 @@
 
 # Contribute one or more specs
 
+[Prepare a contribution from a deployment or file with optional API and benchmark evidence](docs/evidence.md)
+
 One PR can include multiple models or variants. Give every spec its own directory and a stable ID. For example, submit `community/alice/qwen-interactive/` and `community/alice/qwen-batch/` together. Each contains a separate submission.json and catalog/. Choose distinct spec names for variants of a model. List evidence, hardware and assets per row in the PR. A failed check blocks the entire batch. Once merged, each submission has its own download and can be withdrawn independently.
 
 See [hardware scope](docs/format.md#hardware-scope) before relaxing a device-name filter.

@@ -2,6 +2,8 @@
 
 # GPUWorks inference templates
 
+[Prepare a contribution from a deployment or file with optional API and benchmark evidence](docs/evidence.md)
+
 Browse [model guides](docs/models.md), [contribute a spec](CONTRIBUTING.md), check the [native format](docs/format.md) or integrate the [FlitAI feed](docs/publication.md).
 
 A **model** groups deployment choices by `model_id`. A **spec** describes one choice of engine, hardware, weights and startup configuration. A PR can include multiple submissions, each packaging one spec. See [hardware scope and driver checks](docs/format.md#hardware-scope). Weights, container images and runtimes must be obtained separately.

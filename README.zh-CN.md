@@ -2,6 +2,8 @@
 
 # GPUWorks 推理模板
 
+[从运行中的部署或文件生成投稿，选附 API 验证和历史 Benchmark](docs/evidence.zh-CN.md)
+
 支持单个 PR 批量投稿，每个方案独立打包。参见[硬件适配范围与驱动检查](docs/format.zh-CN.md#硬件适配范围)。
 
 [模型说明](docs/models.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [格式](docs/format.zh-CN.md) · [官网同步与撤回](docs/publication.zh-CN.md)

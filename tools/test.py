@@ -8,6 +8,8 @@ import sys
 import tempfile
 import tarfile
 
+import test_evidence
+
 
 trusted = Path(__file__).resolve().parents[1]
 upstream = Path(sys.argv[1]).resolve()
@@ -75,7 +77,15 @@ def check(error=""):
                 if (out / "alt.tar.gz").read_bytes() != (out / "community/alice/qwen-alt.gpuworks-catalog.tar.gz").read_bytes():
                     raise SystemExit("batch selected wrong archive")
                 (out / "alt.tar.gz").unlink()
-            print("verified two active submissions, withdrawal and driver boundaries")
+            recorded = rows["community/alice/recorded.gpuworks-catalog.tar.gz"]
+            offline = (out / recorded["records"]).read_bytes()
+            if hashlib.sha256(offline).hexdigest() != recorded["records_sha256"] or json.loads(offline) != items["alice/recorded"]["metadata"]:
+                raise SystemExit("offline and public evidence differ")
+            review = subprocess.run([sys.executable, trusted / "tools/check_public.py", root, public],
+                                    text=True, stdout=subprocess.PIPE, check=True, timeout=60)
+            if "mean TTFT/TPOT" not in review.stdout or "HTTP 200" not in review.stdout:
+                raise SystemExit("review evidence missing")
+            print("verified public, offline and PR evidence, independent downloads, withdrawal and driver boundaries")
         if row["origin"] != "community" or not (out / row["path"]).is_file():
             raise SystemExit("Missing community archive")
         archive = out / row["path"]
@@ -83,7 +93,13 @@ def check(error=""):
             with tarfile.open(archive) as native:
                 if native.extractfile("models/qwen/qwen3-0.6b/assets/config.txt").read() != b"example":
                     raise SystemExit("lost offline asset")
-            print("verified community attachment in public and offline packages")
+            prepared = out / "prepared"
+            subprocess.run([checker / "tools/check.sh", upstream, "--prepare", prepared],
+                           input=json.dumps(dict(Title="Asset example", Slug="with-file", Package=str(archive))).encode(),
+                           check=True, timeout=180)
+            if next(prepared.rglob("config.txt")).read_bytes() != b"example":
+                raise SystemExit("lost attachment when preparing contribution")
+            print("verified community attachment in preparation, public and offline packages")
         selected = out / "copy.tar.gz"
         sync = [sys.executable, trusted / "tools/sync.py", out, "alice/qwen",
                 "--index-sha256", hashlib.sha256((out / "index.json").read_bytes()).hexdigest(),
@@ -136,7 +152,22 @@ with tempfile.TemporaryDirectory() as work:
         alt_info.write_text(json.dumps(dict(metadata, hardware={**hardware, **change})))
         check(error)
     alt_info.write_text(json.dumps(dict(metadata, hardware=hardware)))
+    test_evidence.exercise(root, upstream)
+    evidence_dir = root / "community/alice/recorded"
+    evidence_info = evidence_dir / "submission.json"
+    saved = evidence_info.read_text()
+    for field, bad, error in [("avg_ttft", -1, "negative benchmark metric"),
+                              ("reported_peak_mib_per_gpu", 99999, "inconsistent throughput or peak")]:
+        changed = json.loads(saved)
+        changed["benchmark"]["points"][0][field] = bad
+        evidence_info.write_text(json.dumps(changed))
+        check(error)
+    evidence_info.write_text(saved)
     check()
+    cfg = next(evidence_dir.rglob("model.yaml"))
+    cfg.write_text(cfg.read_text() + "# changed after measurement\n")
+    check("stale benchmark")
+    shutil.rmtree(evidence_dir)
     shutil.rmtree(alternate)
     model.write_text(sample)
     check("stale test record")

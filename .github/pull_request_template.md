@@ -24,3 +24,4 @@ Add a row for each directory in this PR. Repeat the details below when they diff
 - [ ] Removed credentials, personal identifiers, internal dependencies, image archives and weights
 - [ ] Checked existing specs, defaults and deployments
 - [ ] For withdrawal or restoration, included the exact submission ID and a safe public reason
+- [ ] Redacted [evidence](../docs/evidence.md) and described the entry, workload, concurrency, peak memory method and limitations.

@@ -2,6 +2,8 @@
 
 # 一次提交一个或多个推理档位
 
+[从运行中的部署或文件生成投稿，选附 API 验证和历史 Benchmark](docs/evidence.zh-CN.md)
+
 一个 PR 可以提交多个模型或同一模型的多个方案。例如同时提交 `community/alice/qwen-interactive/` 和 `community/alice/qwen-batch/`。每个目录独立包含 submission.json 与 catalog/，使用稳定的投稿 ID。同一模型的不同方案使用不同档位名。PR 表格逐行填写证据、适配范围及附件。任一方案校验失败会阻止整批产物生成。合并后各方案可独立下载、下架和撤回。
 
 放宽型号限制前请先阅读[硬件适配范围](docs/format.zh-CN.md#硬件适配范围)。

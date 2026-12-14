@@ -61,6 +61,18 @@ def verify(root, public):
                 record = row.get("metadata", {}).get("test_record")
                 if record:
                     review.append("Author-reported test record\n" + record)
+                bench = row.get("metadata", {}).get("benchmark")
+                if bench:
+                    review.append(f"Author-reported benchmark · {bench['entry']} · {bench['ended_at']} · "
+                                  f"{bench['num_gpus']} x {bench['gpu']} ({bench['capacity_mib_per_gpu']} MiB each)")
+                    for point in bench["points"]:
+                        peak = point.get("reported_peak_mib_per_gpu", "unknown")
+                        review.append(f"#{point['seq']} concurrency {point['concurrency']} · "
+                                      f"ok/errors {point['success']}/{point['errors']} · "
+                                      f"input/output {point['actual_isl']}/{point['actual_osl']} tokens · "
+                                      f"mean TTFT/TPOT {point['avg_ttft']}/{point['avg_tpot']} ms · "
+                                      f"output/total {point['output_tput']}/{point['total_tput']} tok/s · "
+                                      f"reported peak {peak} MiB/GPU")
             if row["state"] != "ACTIVE":
                 if "download" in row or "yaml" in row:
                     raise ValueError(f"Inactive download {key}")

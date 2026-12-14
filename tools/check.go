@@ -20,12 +20,13 @@ import (
 )
 
 type submission struct {
-	Hardware *hardware `json:"hardware,omitempty"`
-	Record   string    `json:"test_record,omitempty"`
-	Config   string    `json:"test_config_sha256,omitempty"`
-	Title    string    `json:"title"`
-	License  string    `json:"license"`
-	Versions []string  `json:"gpuworks"`
+	Benchmark *benchmark `json:"benchmark,omitempty"`
+	Hardware  *hardware  `json:"hardware,omitempty"`
+	Record    string     `json:"test_record,omitempty"`
+	Config    string     `json:"test_config_sha256,omitempty"`
+	Title     string     `json:"title"`
+	License   string     `json:"license"`
+	Versions  []string   `json:"gpuworks"`
 }
 
 type exception struct {
@@ -162,14 +163,16 @@ func checkOfficial(trusted, revision string, pkg catalog.Package) {
 }
 
 type archive struct {
-	Hardware *hardware `json:"hardware,omitempty"`
-	Path     string    `json:"path"`
-	SHA256   string    `json:"sha256"`
-	Origin   string    `json:"origin"`
-	Versions []string  `json:"gpuworks"`
-	Model    string    `json:"model_id,omitempty"`
-	Spec     string    `json:"spec,omitempty"`
-	Title    string    `json:"title,omitempty"`
+	Records    string    `json:"records,omitempty"`
+	RecordsSHA string    `json:"records_sha256,omitempty"`
+	Hardware   *hardware `json:"hardware,omitempty"`
+	Path       string    `json:"path"`
+	SHA256     string    `json:"sha256"`
+	Origin     string    `json:"origin"`
+	Versions   []string  `json:"gpuworks"`
+	Model      string    `json:"model_id,omitempty"`
+	Spec       string    `json:"spec,omitempty"`
+	Title      string    `json:"title,omitempty"`
 }
 
 func writeArchive(output string, item archive, source fs.FS) archive {
@@ -215,10 +218,12 @@ func checkEntry(root, output, dest, revision string, allowed map[ref]bool, f *fe
 	meta, err := json.Marshal(entry)
 	must(err)
 	require(!sensitive(meta), "%s: sensitive metadata", root)
+	data := read(filepath.Join(dir, "models", model.ModelID, "model.yaml"))
+	hash := fmt.Sprintf("%x", sha256.Sum256(data))
+	checkBenchmark(root, entry.Benchmark, hash)
 	if entry.Record != "" || entry.Config != "" {
 		require(strings.TrimSpace(entry.Record) != "" && !deployment.MatchString(entry.Record), "%s: remove deployment identifiers", root)
-		data := read(filepath.Join(dir, "models", model.ModelID, "model.yaml"))
-		require(fmt.Sprintf("%x", sha256.Sum256(data)) == entry.Config, "%s: stale test record", root)
+		require(hash == entry.Config, "%s: stale test record", root)
 	}
 	checkHardware(id, entry, model)
 	author, _, _ := strings.Cut(id, "/")
@@ -240,7 +245,15 @@ func checkEntry(root, output, dest, revision string, allowed map[ref]bool, f *fe
 		f.Models[model.ModelID] = append(f.Models[model.ModelID], row)
 	}
 	fmt.Printf("社区提交 %s/%s GPUWorks %v\n", model.ModelID, spec.Name, entry.Versions)
-	return writeArchive(output, archive{Hardware: entry.Hardware, Path: dest, Origin: "community", Model: model.ModelID, Spec: spec.Name, Title: entry.Title, Versions: entry.Versions}, os.DirFS(dir))
+	item := archive{Hardware: entry.Hardware, Path: dest, Origin: "community", Model: model.ModelID, Spec: spec.Name, Title: entry.Title, Versions: entry.Versions}
+	if f != nil && (entry.Record != "" || entry.Benchmark != nil) {
+		item.Records = "records/" + id + ".json"
+		item.RecordsSHA = fmt.Sprintf("%x", sha256.Sum256(meta))
+		path := filepath.Join(output, item.Records)
+		must(os.MkdirAll(filepath.Dir(path), 0755))
+		must(os.WriteFile(path, meta, 0644))
+	}
+	return writeArchive(output, item, os.DirFS(dir))
 }
 
 func directories(root string) []string {
@@ -259,6 +272,10 @@ func directories(root string) []string {
 
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) == 4 && os.Args[1] == "--prepare" {
+		prepare(os.Args[2], os.Args[3])
+		return
+	}
 	require(len(os.Args) == 5, "expected upstream, trusted repo, candidate, output")
 	upstream, trusted, root, out := os.Args[1], os.Args[2], os.Args[3], os.Args[4]
 	revision := strings.TrimSpace(string(read(filepath.Join(trusted, "UPSTREAM"))))
