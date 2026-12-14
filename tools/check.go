@@ -20,6 +20,8 @@ import (
 )
 
 type submission struct {
+	Record   string   `json:"test_record,omitempty"`
+	Config   string   `json:"test_config_sha256,omitempty"`
 	Title    string   `json:"title"`
 	License  string   `json:"license"`
 	Versions []string `json:"gpuworks"`
@@ -177,14 +179,20 @@ func writeArchive(output string, item archive, source fs.FS) archive {
 	must(os.MkdirAll(filepath.Dir(out), 0755))
 	must(os.WriteFile(out, data.Bytes(), 0644))
 	item.SHA256 = fmt.Sprintf("%x", sha256.Sum256(data.Bytes()))
-	fmt.Printf("%s  %s\n", item.SHA256, item.Path)
+	if item.Origin != "" {
+		fmt.Printf("%s  %s\n", item.SHA256, item.Path)
+	}
 	return item
 }
 
-func checkEntry(root, output, dest, revision string, allowed map[ref]bool) archive {
+func checkEntry(root, output, dest, revision string, allowed map[ref]bool, f *feed, id string, d decision) archive {
 	fmt.Println("checking", root)
-	for _, name := range plainFiles(root) {
-		require(name == "submission.json" || strings.HasPrefix(name, "catalog/"), "%s: unexpected file %s", root, name)
+	for _, file := range plainFiles(root) {
+		require(file == "submission.json" || strings.HasPrefix(file, "catalog/"), "%s: unexpected file %s", root, file)
+		info, err := os.Stat(filepath.Join(root, file))
+		must(err)
+		require(info.Size() <= 64<<20 && (file != "submission.json" || info.Size() <= 65536), "%s: file too large", file)
+		require(!unsafeFile(read(filepath.Join(root, file))), "%s: sensitive content", file)
 	}
 	var entry submission
 	metadata(filepath.Join(root, "submission.json"), &entry)
@@ -198,18 +206,35 @@ func checkEntry(root, output, dest, revision string, allowed map[ref]bool) archi
 	must(err)
 	require(pkg.Manifest.SchemaVersion == catalog.PackageSchemaVersion &&
 		pkg.Manifest.Specs == 1, "%s: submit one deployable spec with schema %d", root, catalog.PackageSchemaVersion)
-	// The native loader also checks spec-less component references.
-	var model catalog.InferenceModel
-	for _, candidate := range pkg.Catalog.Models {
-		if len(candidate.Specs) > 0 {
-			model = candidate
-		}
-	}
+	require(len(pkg.Catalog.Models) == 1, "%s: cross-model components", root)
+	model := pkg.Catalog.Models[0]
 	require(model.Source == "user", "%s: community model must declare source: user", root)
 	spec := model.Specs[0]
-	for _, image := range append([]string{spec.Image}, spec.ImageSources...) {
-		require(official.MatchString(image) || allowed[ref{model.ModelID, image}],
-			"%s/%s: image not approved: %s", model.ModelID, spec.Name, image)
+	meta, err := json.Marshal(entry)
+	must(err)
+	require(!sensitive(meta), "%s: sensitive metadata", root)
+	if entry.Record != "" || entry.Config != "" {
+		require(strings.TrimSpace(entry.Record) != "" && !deployment.MatchString(entry.Record), "%s: remove deployment identifiers", root)
+		data := read(filepath.Join(dir, "models", model.ModelID, "model.yaml"))
+		require(fmt.Sprintf("%x", sha256.Sum256(data)) == entry.Config, "%s: stale test record", root)
+	}
+	author, _, _ := strings.Cut(id, "/")
+	row := listing{ID: id, Origin: "community", Author: author, State: "ACTIVE", Spec: spec.Name, Metadata: &entry}
+	if f == nil {
+		row.Origin = "example"
+	}
+	require(!sensitive([]byte(model.ModelID+" "+spec.Name)), "%s: sensitive identity", root)
+	if d.State != "" {
+		row.Metadata = nil
+		row.State = d.State
+		row.Reason = d.Reason
+		f.Models[model.ModelID] = append(f.Models[model.ModelID], row)
+		return archive{}
+	}
+	reason := project(output, os.DirFS(dir), model, pkg.Manifest.PublishedAt, allowed, &row)
+	require(reason == "", "%s: %s", root, reason)
+	if f != nil {
+		f.Models[model.ModelID] = append(f.Models[model.ModelID], row)
 	}
 	fmt.Printf("社区提交 %s/%s GPUWorks %v\n", model.ModelID, spec.Name, entry.Versions)
 	return writeArchive(output, archive{Path: dest, Origin: "community", Model: model.ModelID, Spec: spec.Name, Title: entry.Title, Versions: entry.Versions}, os.DirFS(dir))
@@ -220,7 +245,7 @@ func directories(root string) []string {
 	must(err)
 	var names []string
 	for _, e := range entries {
-		if e.Name() == "README.md" && e.Type().IsRegular() {
+		if (e.Name() == "README.md" || e.Name() == "README.zh-CN.md") && e.Type().IsRegular() {
 			continue
 		}
 		require(e.IsDir() && slug.MatchString(e.Name()), "%s: invalid directory %s", root, e.Name())
@@ -239,21 +264,12 @@ func main() {
 	require(bytes.Equal(read(filepath.Join(root, "UPSTREAM")), read(filepath.Join(trusted, "UPSTREAM"))), "UPSTREAM changed: update trusted policy separately via maintainer review")
 	require(bytes.Equal(read(filepath.Join(root, "policy/seed-published-at")), read(filepath.Join(trusted, "policy/seed-published-at"))), "seed timestamp differs from pinned upstream")
 	checkMirror(filepath.Join(upstream, "internal/server/inferencecatalog/seed/catalog"), filepath.Join(root, "official"))
-	source, _, err := seed.Package()
-	must(err)
-	pkg, err := catalog.LoadPackage(source)
-	must(err)
-	require(pkg.Manifest.PublishedAt == strings.TrimSpace(string(read(filepath.Join(trusted, "policy/seed-published-at")))), "wrong seed manifest timestamp")
-	checkOfficial(trusted, revision, pkg)
 	allowed := loadPolicy(trusted)
 	proposed := allowed
 	if root != trusted {
 		// Validate proposed changes without using them to authorize this PR.
 		proposed = loadPolicy(root)
-		if !bytes.Equal(read(filepath.Join(root, "policy/verification.json")), read(filepath.Join(trusted, "policy/verification.json"))) {
-			fmt.Println("proposed hardware records, pending review")
-			checkOfficial(root, revision, pkg)
-		}
+
 	}
 	// A PR cannot grant itself an exception or silently break existing imports.
 	for k := range allowed {
@@ -263,16 +279,42 @@ func main() {
 	}
 	must(os.Mkdir(out, 0755))
 	must(os.WriteFile(filepath.Join(out, "verification.json"), read(filepath.Join(trusted, "policy/verification.json")), 0644))
-	index := []archive{writeArchive(out, archive{Path: "official.gpuworks-catalog.tar.gz", Origin: "official", Versions: []string{revision}}, source)}
-	checkEntry(filepath.Join(root, "examples/qwen3-06b"), out, "examples/qwen3-06b.gpuworks-catalog.tar.gz", revision, allowed)
+	index := make([]archive, 1)
+	checkEntry(filepath.Join(root, "examples/qwen3-06b"), out, "examples/qwen3-06b.gpuworks-catalog.tar.gz", revision, allowed, nil, "examples/qwen", decision{})
+	f := feed{Schema: 1, Commit: os.Getenv("GITHUB_SHA"), Upstream: revision, Models: map[string][]listing{}}
+	var decisions map[string]decision
+	metadata(filepath.Join(root, "policy/distribution.json"), &decisions)
+	for id, d := range decisions {
+		require((d.State == "DELISTED" || d.State == "REVOKED") && strings.TrimSpace(d.Reason) != "" && !sensitive([]byte(d.Reason)), "invalid distribution decision for %s", id)
+	}
 	community := filepath.Join(root, "community")
 	plainFiles(community)
 	for _, author := range directories(community) {
 		for _, name := range directories(filepath.Join(community, author)) {
-			item := checkEntry(filepath.Join(community, author, name), out, filepath.Join("community", author, name+".gpuworks-catalog.tar.gz"), revision, allowed)
-			index = append(index, item)
+			id := author + "/" + name
+			item := checkEntry(filepath.Join(community, author, name), out, filepath.Join("community", author, name+".gpuworks-catalog.tar.gz"), revision, allowed, &f, id, decisions[id])
+			delete(decisions, id)
+			if item.Path != "" {
+				index = append(index, item)
+			}
 		}
 	}
+	require(len(decisions) == 0, "unknown distribution target")
+	source, _, err := seed.Package()
+	must(err)
+	pkg, err := catalog.LoadPackage(source)
+	must(err)
+	require(pkg.Manifest.PublishedAt == strings.TrimSpace(string(read(filepath.Join(trusted, "policy/seed-published-at")))), "wrong seed manifest timestamp")
+	checkOfficial(trusted, revision, pkg)
+	if root != trusted {
+		if !bytes.Equal(read(filepath.Join(root, "policy/verification.json")), read(filepath.Join(trusted, "policy/verification.json"))) {
+			fmt.Println("proposed hardware records, pending review")
+			checkOfficial(root, revision, pkg)
+		}
+	}
+	index[0] = writeArchive(out, archive{Path: "official.gpuworks-catalog.tar.gz", Origin: "official", Versions: []string{revision}}, source)
+	f.addOfficial(out, source, pkg, allowed)
+	f.save(out)
 	raw, err := json.MarshalIndent(index, "", "  ")
 	must(err)
 	must(os.WriteFile(filepath.Join(out, "index.json"), append(raw, '\n'), 0644))

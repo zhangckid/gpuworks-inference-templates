@@ -36,9 +36,19 @@ jobs:
           go-version-file: gpuworks/go.mod
           cache: false
       - run: checks/tools/check.sh gpuworks candidate dist
+      - run: python3 checks/tools/check_public.py candidate dist/public >> "$GITHUB_STEP_SUMMARY"
       - run: python3 checks/tools/test.py gpuworks
       - uses: actions/upload-artifact@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: flitai-public
+          path: dist/public/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        if: github.event.repository.private
         with:
           name: gpuworks-catalog
-          path: dist/
+          path: |
+            dist/
+            !dist/public/
           if-no-files-found: error

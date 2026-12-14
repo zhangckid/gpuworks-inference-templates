@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tarfile
 
 
 trusted = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ def check(error=""):
     out = root / "output"
     result = subprocess.run([checker / "tools/check.sh", upstream, root, out],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, timeout=120)
+                            text=True, timeout=240)
     if error:
         if not result.returncode or out.exists() or error not in result.stdout:
             raise SystemExit(f"Expected rejection ({error}): {result.stdout[-900:]}")
@@ -26,10 +27,46 @@ def check(error=""):
     else:
         if result.returncode:
             raise SystemExit(result.stdout[-900:])
+        public = out / "public"
+        models = json.loads((public / "catalog.json").read_text())["models"]
+        items = {s["submission_id"]: s for s in models["qwen/qwen3-0.6b"]}
+        current = items["alice/qwen"]
+        if current["state"] != "ACTIVE" or current["author"] != "alice":
+            raise SystemExit("missing submission")
+        selected_pack = public / current["download"]
+        if hashlib.sha256(selected_pack.read_bytes()).hexdigest() != current["sha256"]:
+            raise SystemExit("public download digest")
+        with tarfile.open(selected_pack) as archive:
+            yaml = archive.extractfile("models/qwen/qwen3-0.6b/model.yaml").read()
+            if b"temporary comment" in yaml:
+                raise SystemExit("leaked source comment")
+            if b"assets/config.txt" in yaml:
+                if "yaml" in current or archive.extractfile("models/qwen/qwen3-0.6b/assets/config.txt").read() != b"example":
+                    raise SystemExit("asset delivery")
+            elif hashlib.sha256((public / current["yaml"]).read_bytes()).hexdigest() != current["yaml_sha256"]:
+                raise SystemExit("flat YAML digest")
+        if external in model.read_text() and current["warnings"][0]["field"] != "image":
+            raise SystemExit("missing image review")
+        if "bob/qwen" in items:
+            if items["bob/qwen"]["state"] != "REVOKED" or "download" in items["bob/qwen"] or (out / "community/bob").exists():
+                raise SystemExit("withdrawn package still available")
+            if current["metadata"]["test_record"] != "Passed" or current["warnings"][0]["field"] != "args":
+                raise SystemExit("lost review evidence")
+        if not any(s["origin"] == "official" for s in items.values()):
+            raise SystemExit("lost official specs")
+        for rows in models.values():
+            for s in rows:
+                if s["state"] != "ACTIVE" and ("download" in s or "yaml" in s):
+                    raise SystemExit("inactive download")
         row = json.loads((out / "index.json").read_text())[-1]
         if row["origin"] != "community" or not (out / row["path"]).is_file():
             raise SystemExit("Missing community archive")
         archive = out / row["path"]
+        if "yaml" not in current:
+            with tarfile.open(archive) as native:
+                if native.extractfile("models/qwen/qwen3-0.6b/assets/config.txt").read() != b"example":
+                    raise SystemExit("lost offline asset")
+            print("verified community attachment in public and offline packages")
         selected = out / "copy.tar.gz"
         sync = [sys.executable, trusted / "tools/sync.py", out, "alice/qwen",
                 "--index-sha256", hashlib.sha256((out / "index.json").read_bytes()).hexdigest(),
@@ -59,8 +96,29 @@ with tempfile.TemporaryDirectory() as work:
     shutil.copytree(root / "examples/qwen3-06b", entry)
     model = entry / "catalog/models/qwen/qwen3-0.6b/model.yaml"
     sample = model.read_text()
+    info = entry / "submission.json"
+    original = info.read_text()
+    withdrawn = root / "community/bob/qwen"
+    shutil.copytree(entry, withdrawn)
+    policy = root / "policy/distribution.json"
+    policy.write_text(json.dumps({"bob/qwen": {"state": "REVOKED", "reason": "test"}}))
+    model.write_text("# temporary comment\n" + sample.replace("  - half", "  - half\n  - --trust-remote-code"))
+    record = dict(json.loads(original), test_record="Passed",
+                  test_config_sha256=hashlib.sha256(model.read_bytes()).hexdigest())
+    info.write_text(json.dumps(record))
     check()
+    model.write_text(sample)
+    check("stale test record")
+    record["test_record"] = "- Deployment: private (id 1)"
+    info.write_text(json.dumps(record))
+    check("remove deployment identifiers")
+    info.write_text(original)
+    shutil.rmtree(withdrawn.parent)
+    policy.write_text("{}")
     for before, after, error in [
+        ("display_title: Qwen3 0.6b", "display_title: 192.168.1.4", "sensitive content"),
+        ("display_title: Qwen3 0.6b", "display_title: registry.zstack.ai", "sensitive content"),
+        ("display_title: Qwen3 0.6b", "display_title: API_KEY=example", "sensitive content"),
         ("source: user", "source: upstream", "source: user"),
         ("source: user", "unknown_field: true", "unknown_field"),
         (image, "other.example/gpuworks/runner:v1", "image not approved"),
@@ -89,9 +147,8 @@ with tempfile.TemporaryDirectory() as work:
     asset.write_bytes(b"changed")
     check("SHA-256 mismatch")
     asset.unlink()
+    check("asset assets/config.txt")
     model.write_text(sample)
-    info = entry / "submission.json"
-    original = info.read_text()
     info.write_text(original.replace((root / "UPSTREAM").read_text().strip(), "latest"))
     check("invalid GPUWorks version")
     info.write_text(original)

@@ -1,3 +1,5 @@
-# 社区提交
+**English** · [简体中文](README.zh-CN.md)
 
-每条投稿使用 `community/<作者>/<方案>/`，内含 `submission.json` 和可独立导入的 `catalog/`。提交时从仓库中的 Qwen3-0.6B 示例复制整个目录。作者和方案路径用于分享及后续更新，审核通过只代表符合准入条件。详见仓库根目录的贡献指南。
+# Community submissions
+
+Copy [the Qwen3-0.6B sample](../examples/qwen3-06b) into `community/<author>/<slug>/`. Keep both identifiers stable for sharing and updates. Each directory contains repository metadata and one self-contained native catalog. Follow the [contribution guide](../CONTRIBUTING.md). Review approval establishes eligibility for distribution only.

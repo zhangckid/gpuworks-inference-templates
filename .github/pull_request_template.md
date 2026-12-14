@@ -1,15 +1,18 @@
-## 模型与档位
+**English** · [简体中文](pull_request_template.zh-CN.md)
 
-- 模型 ID、档位名、用途和变更原因
-- 平台版本、引擎、镜像主地址及备选地址
-- GPU 型号、拓扑和资源前提
-- 验证步骤、结果与脱敏证据，说明未测试部分
+## Model and spec
 
-## 审核清单
+- Submission ID, model ID, spec, purpose and change
+- GPUWorks revision, engine, primary image and alternatives
+- GPU model, topology and resource assumptions
+- Test steps, results, redacted evidence and limitations
 
-- [ ] 采用原生包格式，声明来源、版本与授权
-- [ ] 运行校验并检查 README、附件摘要和独立导入
-- [ ] 核对全部镜像来源、权重许可及 revision
-- [ ] 说明脚本、插件、容器权限、环境变量、网络与挂载的变化
-- [ ] 无凭据、个人信息、内网依赖、镜像归档或模型权重
-- [ ] 说明对旧档位、默认选择和已有部署的影响
+## Review checklist
+
+- [ ] Declared source, version and license in the native format
+- [ ] Ran catalog checks and verified documentation, asset digests and standalone import
+- [ ] Checked image sources, weight licenses and revisions
+- [ ] Explained scripts, plugins, privileges, environment, network and mounts
+- [ ] Removed credentials, personal identifiers, internal dependencies, image archives and weights
+- [ ] Checked existing specs, defaults and deployments
+- [ ] For withdrawal or restoration, included the exact submission ID and a safe public reason
