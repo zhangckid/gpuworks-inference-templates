@@ -16,7 +16,7 @@ trap 'rm -rf "$work"; if [[ -n "$stage" ]]; then rm -rf "$stage"; fi' EXIT
 mkdir -p "$(dirname "$output")"
 stage=$(mktemp -d "$output.stage.XXXXXXXX")
 cp "$tools_dir/check.go" "$work/main.go"
-cp "$tools_dir/public.go" "$work/public.go"
+cp "$tools_dir/public.go" "$tools_dir/hardware.go" "$work/"
 (
     cd "$source_dir"
     export SEED_CATALOG_PUBLISHED_AT="$(cat "$trusted/policy/seed-published-at")"

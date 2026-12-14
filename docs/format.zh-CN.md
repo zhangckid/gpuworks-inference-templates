@@ -68,3 +68,38 @@ assets:
 ```
 
 目标路径位于容器内。引用的运行时压缩附件保留原文件。带附件时请直接导入完整原生包。可选的[自报测试记录](publication.zh-CN.md)放在 submission.json，整个文件上限 64 KiB。
+
+## 硬件适配范围
+
+部署另存通常锁定实测型号。确认镜像、编译算子、精度、可用显存、卡数和拓扑后，可人工调整原生 gpus 条件。保留 name 正则时必须同时满足型号和架构条件。依赖特定型号的配置应保留型号限制。不要删除模型排除规则。仓库不会自动改写选择器。
+
+以下数值仅为 CI 模拟输入，不代表驱动推荐。第一段放在 model.yaml 的对应档位内。第二段合入 submission.json，保留 title、license、gpuworks 和[测试记录及摘要](publication.zh-CN.md)。在 rationale 中说明驱动上下界和硬件范围的依据。
+
+```yaml
+gpus:
+  vendor: nvidia
+  cc: "7.5..7.9"
+```
+
+```json
+{
+  "hardware": {
+    "tested_gpu": "Fixture GPU",
+    "cc": "7.5",
+    "tested_driver": "550.9",
+    "min_driver": "550",
+    "max_driver_exclusive": "550.100",
+    "rationale": "Synthetic CI example only"
+  }
+}
+```
+
+可选 hardware 声明必须关联作者自报测试记录和最终 model.yaml 的 SHA-256。CI 调用固定版本的 GPUWorks 匹配器，考虑模型排除规则与量化条件。带此声明的 NVIDIA 档位需要明确 CC 值或同一主版本内的闭区间。其他厂商在 gpus 和 hardware 中都填写准确的 arch_id，省略 cc。实测卡必须符合声明。其他匹配型号只是推定适配，需逐项实测。
+
+两个索引都保留声明。驱动用一至四段数字，按数值比较，末尾补零，下限包含、上限不包含。仅适合同一驱动栈内可比较的版本。例如 550.9 小于 550.100。
+
+```bash
+python3 tools/sync.py dist alice/qwen-batch --driver 550.9 --output selected.gpuworks-catalog.tar.gz
+```
+
+请替换为目标机器真实版本。带驱动范围的方案通过同步工具安装时必须传 --driver。显式检查时，缺少范围或版本越界均会拒绝。工具不探测目标设备。GPUWorks 直接导入及调度时不会执行仓库驱动条件。如果未经验证的组合可能失败，请保留保守的原生选择器。

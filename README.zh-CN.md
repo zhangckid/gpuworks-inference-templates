@@ -2,6 +2,8 @@
 
 # GPUWorks 推理模板
 
+支持单个 PR 批量投稿，每个方案独立打包。参见[硬件适配范围与驱动检查](docs/format.zh-CN.md#硬件适配范围)。
+
 [模型说明](docs/models.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [格式](docs/format.zh-CN.md) · [官网同步与撤回](docs/publication.zh-CN.md)
 
 官网仅使用审核后的 dist/public/。保留内网镜像名的源码镜像和完整离线产物必须保持私有。无附件可下载 YAML，有附件必须导入完整包。

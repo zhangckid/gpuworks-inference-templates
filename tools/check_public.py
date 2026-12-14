@@ -53,6 +53,11 @@ def verify(root, public):
                 review.append(f"{key} · {model} · {row['state']}")
                 for warning in row.get("warnings", []):
                     review.append(f"⚠ {warning['field']} = {warning['value']} ({warning['reason']})")
+                hardware = row.get("metadata", {}).get("hardware")
+                if hardware:
+                    review.append("Author-reported hardware. Broader scope is unverified.")
+                    review.append(json.dumps(hardware, ensure_ascii=False))
+                    review.append(json.dumps(row["summary"]["gpus"], ensure_ascii=False))
                 record = row.get("metadata", {}).get("test_record")
                 if record:
                     review.append("Author-reported test record\n" + record)

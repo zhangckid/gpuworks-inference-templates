@@ -44,6 +44,13 @@ def fetch(source, name, limit):
     return path.read_bytes()
 
 
+def driver_parts(version):
+    if not re.fullmatch(r"[0-9]{1,6}([.][0-9]{1,6}){0,3}", version):
+        raise ValueError("invalid numeric driver version")
+    parts = list(map(int, version.split(".")))
+    return parts + [0] * (4 - len(parts))
+
+
 def sync(args):
     index = fetch(args.source, "index.json", 4 << 20)
     digest = sha256(index).hexdigest()
@@ -62,6 +69,17 @@ def sync(args):
     if len(matches) != 1:
         raise ValueError("expected a unique community submission")
     row = matches[0]
+    hardware = row.get("hardware")
+    if args.driver is not None:
+        if not hardware:
+            raise ValueError("no driver range declared")
+        if not driver_parts(hardware["min_driver"]) <= driver_parts(args.driver) < driver_parts(hardware["max_driver_exclusive"]):
+            raise ValueError("target driver outside declared range")
+        print("Driver in author-declared range. Verify GPU, memory and runtime separately.")
+    elif hardware:
+        if args.install:
+            raise ValueError("supply --driver for installation of a driver-constrained spec")
+        print("Driver not checked. Review the declared range before deployment.")
     package = fetch(args.source, name, 16 << 20)
     if sha256(package).hexdigest() != row["sha256"]:
         raise ValueError("archive SHA-256 mismatch")
@@ -90,13 +108,14 @@ def main():
     parser.add_argument("source", help="local dist directory or HTTPS directory")
     parser.add_argument("entry", nargs="?", help="author/slug (omit to list)")
     parser.add_argument("--index-sha256")
+    parser.add_argument("--driver", help="target driver version for the selected spec")
     parser.add_argument("--output", help="new archive filename")
     parser.add_argument("--site", help="evaluate on this GPUWorks HTTPS origin")
     parser.add_argument("--install", action="store_true", help="also import, without overwrite")
     args = parser.parse_args()
     if args.install and not args.site:
         parser.error("--install requires --site")
-    if not args.entry and (args.output or args.site):
+    if not args.entry and (args.output or args.site or args.driver is not None):
         parser.error("choose an entry")
     try:
         sync(args)

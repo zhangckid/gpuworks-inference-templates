@@ -1,5 +1,13 @@
 **English** · [简体中文](pull_request_template.zh-CN.md)
 
+## Submissions
+
+Add a row for each directory in this PR. Repeat the details below when they differ.
+
+| Author/slug | Model and spec | Tested GPU and driver | Proposed scope and rationale | Assets and evidence |
+| --- | --- | --- | --- | --- |
+| | | | | |
+
 ## Model and spec
 
 - Submission ID, model ID, spec, purpose and change

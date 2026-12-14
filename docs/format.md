@@ -68,3 +68,38 @@ Check the primary image and every alternative. Prefer `gpuworks/gpuworks-runner:
 Each exception in `policy/images.json` requires models, an exact image with SHA-256, publisher (engine, vendor or model), platforms (linux/amd64 or linux/arm64), migrate_when (or unknown) and a note with reason, hardware, original tag and digest date. The pinned snapshot's 115 nonstandard references include alternatives and confer no community permission. Maintainers review availability and migration criteria.
 
 Each entry in `policy/verification.json` requires model_id, spec, hardware, an HTTPS evidence link and the full gpuworks revision.
+
+## Hardware scope
+
+A deployment export normally pins the tested GPU name. To propose a wider scope, edit the native gpus selector after checking the image, compiled kernels, precision, available memory, device count and topology. An existing name pattern still narrows the match. Keep it for device-specific settings. Retain model exclusions. The repository never rewrites the selector automatically.
+
+The following values are synthetic parser fixtures, not driver recommendations. The first block belongs to the spec in model.yaml. Merge the second into submission.json alongside the required title, license, gpuworks and the [test record and digest](publication.md). Describe evidence for both range boundaries in rationale.
+
+```yaml
+gpus:
+  vendor: nvidia
+  cc: "7.5..7.9"
+```
+
+```json
+{
+  "hardware": {
+    "tested_gpu": "Fixture GPU",
+    "cc": "7.5",
+    "tested_driver": "550.9",
+    "min_driver": "550",
+    "max_driver_exclusive": "550.100",
+    "rationale": "Synthetic CI example only"
+  }
+}
+```
+
+The optional hardware block requires an author-reported test and the digest of the final model.yaml. CI uses the pinned GPUWorks matcher with model exclusions and quantization. NVIDIA submissions with this block must specify an exact CC or a closed interval within one major CC version. Other vendors use an exact arch_id in both the selector and hardware, omitting cc. The tested device must match. A wider match remains a proposal until validated on each target.
+
+Both indexes carry the declaration. Driver versions use one to four numeric components, compared numerically with trailing zeros. The lower bound is inclusive and the upper bound exclusive. Use this only for comparable drivers in the same stack. For example, 550.9 is below 550.100.
+
+```bash
+python3 tools/sync.py dist alice/qwen-batch --driver 550.9 --output selected.gpuworks-catalog.tar.gz
+```
+
+Supply the actual target version. For declared ranges the sync tool requires --driver on installation. Explicit checks reject missing ranges or out-of-range drivers. The tool does not probe devices. GPUWorks does not enforce this metadata on direct imports or scheduling. Keep the native selector conservative if an unverified combination might fail.

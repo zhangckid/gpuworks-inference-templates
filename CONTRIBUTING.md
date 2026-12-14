@@ -1,6 +1,12 @@
 **English** · [简体中文](CONTRIBUTING.zh-CN.md)
 
-# Contribute a spec
+# Contribute one or more specs
+
+One PR can include multiple models or variants. Give every spec its own directory and a stable ID. For example, submit `community/alice/qwen-interactive/` and `community/alice/qwen-batch/` together. Each contains a separate submission.json and catalog/. Choose distinct spec names for variants of a model. List evidence, hardware and assets per row in the PR. A failed check blocks the entire batch. Once merged, each submission has its own download and can be withdrawn independently.
+
+See [hardware scope](docs/format.md#hardware-scope) before relaxing a device-name filter.
+
+## Prepare each directory
 
 1. Work privately until the submission is safe to share. For a manual PR use a fork and a branch. For service submissions FlitAI binds the author and opens the PR. Use stable author and slug segments of 1–63 lowercase letters, digits or hyphens, starting with a letter or digit.
 2. Start with an example or unpack a platform export. Submit reviewable files including referenced assets. Exclude the outer archive, weights, container images, private URLs, credentials and logs.

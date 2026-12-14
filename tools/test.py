@@ -58,7 +58,24 @@ def check(error=""):
             for s in rows:
                 if s["state"] != "ACTIVE" and ("download" in s or "yaml" in s):
                     raise SystemExit("inactive download")
-        row = json.loads((out / "index.json").read_text())[-1]
+        rows = {r["path"]: r for r in json.loads((out / "index.json").read_text())}
+        row = rows["community/alice/qwen.gpuworks-catalog.tar.gz"]
+        if "bob/qwen" in items:
+            second = items["alice/qwen-alt"]
+            if second["download"] == current["download"] or second["metadata"]["hardware"] != hardware:
+                raise SystemExit("batch lost independent hardware metadata or download")
+            batch = [sys.executable, trusted / "tools/sync.py", out, "alice/qwen-alt",
+                     "--output", out / "alt.tar.gz", "--driver"]
+            for driver in ["549.99", "550.100", "550.100.1", "bad"]:
+                failed = subprocess.run(batch + [driver], timeout=15, capture_output=True, text=True)
+                if not failed.returncode or "driver" not in failed.stderr or (out / "alt.tar.gz").exists():
+                    raise SystemExit("driver constraint bypassed")
+            for driver in ["550", "550.9", "550.99.1"]:
+                subprocess.run(batch + [driver], timeout=15, check=True, stdout=subprocess.DEVNULL)
+                if (out / "alt.tar.gz").read_bytes() != (out / "community/alice/qwen-alt.gpuworks-catalog.tar.gz").read_bytes():
+                    raise SystemExit("batch selected wrong archive")
+                (out / "alt.tar.gz").unlink()
+            print("verified two active submissions, withdrawal and driver boundaries")
         if row["origin"] != "community" or not (out / row["path"]).is_file():
             raise SystemExit("Missing community archive")
         archive = out / row["path"]
@@ -106,7 +123,21 @@ with tempfile.TemporaryDirectory() as work:
     record = dict(json.loads(original), test_record="Passed",
                   test_config_sha256=hashlib.sha256(model.read_bytes()).hexdigest())
     info.write_text(json.dumps(record))
+    alternate = root / "community/alice/qwen-alt"
+    shutil.copytree(entry, alternate)
+    alt_model = alternate / model.relative_to(entry)
+    alt_model.write_text(sample.replace("sample-turing", "other-turing"))
+    alt_info = alternate / "submission.json"
+    hardware = dict(tested_gpu="Fixture GPU", cc="7.5", tested_driver="550.9", min_driver="550",
+                    max_driver_exclusive="550.100", rationale="Synthetic range for CI only")
+    metadata = dict(record, test_config_sha256=hashlib.sha256(alt_model.read_bytes()).hexdigest())
+    for change, error in [({"cc": "8.0"}, "tested GPU outside declared selector"),
+                          ({"tested_driver": "550.100"}, "tested driver outside declared range")]:
+        alt_info.write_text(json.dumps(dict(metadata, hardware={**hardware, **change})))
+        check(error)
+    alt_info.write_text(json.dumps(dict(metadata, hardware=hardware)))
     check()
+    shutil.rmtree(alternate)
     model.write_text(sample)
     check("stale test record")
     record["test_record"] = "- Deployment: private (id 1)"

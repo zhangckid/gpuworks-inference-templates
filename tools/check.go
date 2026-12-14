@@ -20,11 +20,12 @@ import (
 )
 
 type submission struct {
-	Record   string   `json:"test_record,omitempty"`
-	Config   string   `json:"test_config_sha256,omitempty"`
-	Title    string   `json:"title"`
-	License  string   `json:"license"`
-	Versions []string `json:"gpuworks"`
+	Hardware *hardware `json:"hardware,omitempty"`
+	Record   string    `json:"test_record,omitempty"`
+	Config   string    `json:"test_config_sha256,omitempty"`
+	Title    string    `json:"title"`
+	License  string    `json:"license"`
+	Versions []string  `json:"gpuworks"`
 }
 
 type exception struct {
@@ -161,13 +162,14 @@ func checkOfficial(trusted, revision string, pkg catalog.Package) {
 }
 
 type archive struct {
-	Path     string   `json:"path"`
-	SHA256   string   `json:"sha256"`
-	Origin   string   `json:"origin"`
-	Versions []string `json:"gpuworks"`
-	Model    string   `json:"model_id,omitempty"`
-	Spec     string   `json:"spec,omitempty"`
-	Title    string   `json:"title,omitempty"`
+	Hardware *hardware `json:"hardware,omitempty"`
+	Path     string    `json:"path"`
+	SHA256   string    `json:"sha256"`
+	Origin   string    `json:"origin"`
+	Versions []string  `json:"gpuworks"`
+	Model    string    `json:"model_id,omitempty"`
+	Spec     string    `json:"spec,omitempty"`
+	Title    string    `json:"title,omitempty"`
 }
 
 func writeArchive(output string, item archive, source fs.FS) archive {
@@ -218,6 +220,7 @@ func checkEntry(root, output, dest, revision string, allowed map[ref]bool, f *fe
 		data := read(filepath.Join(dir, "models", model.ModelID, "model.yaml"))
 		require(fmt.Sprintf("%x", sha256.Sum256(data)) == entry.Config, "%s: stale test record", root)
 	}
+	checkHardware(id, entry, model)
 	author, _, _ := strings.Cut(id, "/")
 	row := listing{ID: id, Origin: "community", Author: author, State: "ACTIVE", Spec: spec.Name, Metadata: &entry}
 	if f == nil {
@@ -237,7 +240,7 @@ func checkEntry(root, output, dest, revision string, allowed map[ref]bool, f *fe
 		f.Models[model.ModelID] = append(f.Models[model.ModelID], row)
 	}
 	fmt.Printf("社区提交 %s/%s GPUWorks %v\n", model.ModelID, spec.Name, entry.Versions)
-	return writeArchive(output, archive{Path: dest, Origin: "community", Model: model.ModelID, Spec: spec.Name, Title: entry.Title, Versions: entry.Versions}, os.DirFS(dir))
+	return writeArchive(output, archive{Hardware: entry.Hardware, Path: dest, Origin: "community", Model: model.ModelID, Spec: spec.Name, Title: entry.Title, Versions: entry.Versions}, os.DirFS(dir))
 }
 
 func directories(root string) []string {
